@@ -1,0 +1,6 @@
+build/
+build-*/
+tests/build/
+dist/
+.vs/
+*.user
