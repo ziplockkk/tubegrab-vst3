@@ -62,6 +62,8 @@ jobs:
 
       - name: Test tool installer (yt-dlp, deno, ffmpeg)
         shell: pwsh
+        env:
+          TUBEGRAB_IGNORE_SYSTEM_TOOLS: "1"
         run: |
           # Минимальный PATH, чтобы установщик действительно скачивал, а не находил чужие утилиты
           $env:PATH = "C:\Windows\system32;C:\Windows"
@@ -70,6 +72,8 @@ jobs:
 
       - name: Test download / convert / cancel
         shell: pwsh
+        env:
+          TUBEGRAB_IGNORE_SYSTEM_TOOLS: "1"
         run: |
           $python = (Get-Command python).Source
           $tools  = "$env:APPDATA/TubeGrab/bin"

@@ -1,0 +1,104 @@
+name: macOS build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  JUCE_TAG: 9.0.6
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 75
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch JUCE
+        run: git clone --depth 1 --branch "$JUCE_TAG" https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+
+      - name: Configure (universal arm64 + x86_64)
+        run: |
+          cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DJUCE_DIR="$RUNNER_TEMP/JUCE"
+
+      - name: Build VST3 + AU + Standalone
+        run: cmake --build build --target TubeGrab_VST3 TubeGrab_AU TubeGrab_Standalone --parallel
+
+      - name: Ad-hoc sign and check
+        run: |
+          A=build/TubeGrab_artefacts/Release
+          for b in "$A/VST3/TubeGrab.vst3" "$A/AU/TubeGrab.component" "$A/Standalone/TubeGrab.app"; do
+            codesign --force --deep --sign - "$b"
+            codesign --verify --deep --strict "$b"
+          done
+          lipo -info "$A/VST3/TubeGrab.vst3/Contents/MacOS/TubeGrab"
+          lipo -info "$A/AU/TubeGrab.component/Contents/MacOS/TubeGrab"
+          lipo -info "$A/Standalone/TubeGrab.app/Contents/MacOS/TubeGrab"
+
+      - name: Package
+        run: |
+          A=build/TubeGrab_artefacts/Release
+          mkdir -p dist/TubeGrab-macOS
+          cp -R "$A/VST3/TubeGrab.vst3" "$A/AU/TubeGrab.component" "$A/Standalone/TubeGrab.app" README.md dist/TubeGrab-macOS/
+          # ditto сохраняет права и структуру бандлов (upload-artifact сам по себе теряет chmod +x)
+          ditto -c -k --sequesterRsrc --keepParent dist/TubeGrab-macOS dist/TubeGrab-macOS.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TubeGrab-macOS
+          path: dist/TubeGrab-macOS.zip
+
+      # --- Проверки на настоящем macOS ---
+
+      - name: Validate VST3 (pluginval)
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process \
+              --output-dir pluginval-logs --validate dist/TubeGrab-macOS/TubeGrab.vst3
+
+      - name: Validate AU (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R dist/TubeGrab-macOS/TubeGrab.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -v aumu Tbgr Dvlb
+
+      - name: Build worker tests
+        run: |
+          cmake -S tests -B build-tests -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DJUCE_DIR="$RUNNER_TEMP/JUCE"
+          cmake --build build-tests --parallel
+
+      - name: Test tool installer (yt-dlp, deno, ffmpeg, ffprobe)
+        env:
+          TUBEGRAB_IGNORE_SYSTEM_TOOLS: "1"
+        run: ./build-tests/worker_test_artefacts/Release/worker_test install
+
+      - name: Test download / convert / cancel
+        env:
+          TUBEGRAB_IGNORE_SYSTEM_TOOLS: "1"
+        run: |
+          TOOLS="$HOME/Library/Application Support/TubeGrab/bin"
+          python3 tests/make_media.py "$TOOLS/ffmpeg" "$RUNNER_TEMP/media"
+          python3 tests/slow_server.py "$RUNNER_TEMP/media" &
+          SERVER=$!
+          sleep 2
+          set +e
+          ./build-tests/worker_test_artefacts/Release/worker_test dl http://127.0.0.1:8765/
+          CODE=$?
+          kill $SERVER
+          # Отмена не должна оставлять живых процессов yt-dlp/ffmpeg
+          if pgrep -fl "TubeGrab/bin/(yt-dlp|ffmpeg)"; then echo "Leftover processes"; exit 1; fi
+          exit $CODE
+
+      - name: Upload pluginval logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluginval-logs-macos
+          path: pluginval-logs

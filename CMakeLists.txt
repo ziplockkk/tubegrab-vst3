@@ -3,6 +3,10 @@ cmake_minimum_required(VERSION 3.22)
 # Статический рантайм MSVC: плагину не нужен VC++ Redistributable
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# macOS: минимальная версия системы (до project()). Universal-сборка задаётся
+# снаружи: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+
 project(TubeGrab VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -21,12 +25,18 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+set(TUBEGRAB_FORMATS VST3 Standalone)
+if(APPLE)
+    list(APPEND TUBEGRAB_FORMATS AU)   # FL Studio на Mac понимает и VST3, и AU
+endif()
+
 juce_add_plugin(TubeGrab
     COMPANY_NAME              "DavidLab"
     PLUGIN_MANUFACTURER_CODE  Dvlb
     PLUGIN_CODE               Tbgr
     PRODUCT_NAME              "TubeGrab"
-    FORMATS                   VST3 Standalone
+    BUNDLE_ID                 com.davidlab.tubegrab
+    FORMATS                   ${TUBEGRAB_FORMATS}
     IS_SYNTH                  TRUE
     NEEDS_MIDI_INPUT          TRUE
     NEEDS_MIDI_OUTPUT         FALSE

@@ -11,10 +11,13 @@ out_dir.mkdir(parents=True, exist_ok=True)
 
 
 def make(name: str, freq: int, seconds: int) -> None:
-    subprocess.run(
-        [ffmpeg, "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={freq}:duration={seconds}",
-         "-ac", "2", "-c:a", "libopus", "-b:a", "160k", str(out_dir / name)],
-        check=True)
+    base = [ffmpeg, "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={freq}:duration={seconds}", "-ac", "2"]
+    target = str(out_dir / name)
+    try:
+        subprocess.run(base + ["-c:a", "libopus", "-b:a", "160k", target], check=True)
+    except subprocess.CalledProcessError:
+        # в сборке ffmpeg может не быть libopus — пусть выберет кодек для webm сам
+        subprocess.run(base + [target], check=True)
 
 
 make("Тестовый трек.webm", 440, 10)

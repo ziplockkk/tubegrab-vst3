@@ -2,8 +2,10 @@
 
 #include <juce_core/juce_core.h>
 
-// Поиск внешних утилит: yt-dlp, ffmpeg, deno (JS-рантайм, нужен yt-dlp для YouTube).
-// Порядок: собственная папка плагина (%APPDATA%\TubeGrab\bin), затем PATH.
+// Поиск и установка внешних утилит: yt-dlp, ffmpeg/ffprobe, deno (JS-рантайм, нужен yt-dlp для YouTube).
+// Порядок поиска: собственная папка плагина, затем PATH (+ Homebrew на macOS).
+//   Windows: %APPDATA%\TubeGrab\bin
+//   macOS:   ~/Library/Application Support/TubeGrab/bin
 namespace Tools
 {
     juce::File getToolsDir();
@@ -14,10 +16,19 @@ namespace Tools
     juce::File findInPath (const juce::String& baseName);
     juce::File find (const juce::String& baseName);     // сначала папка плагина, потом PATH
 
-    // URL для автоматической установки (пустая строка — платформа не поддерживается)
-    juce::String ytDlpUrl();
-    juce::String ffmpegZipUrl();
-    juce::String denoZipUrl();
+    // Что скачать для автоустановки на текущей ОС (пусто — ОС не поддерживается)
+    struct Download
+    {
+        juce::String tool;           // имя утилиты; пропускаем, если она уже есть
+        juce::String url;
+        bool isZip = false;
+        juce::StringArray zipEntries; // какие файлы достать из архива (по окончанию пути)
+    };
+
+    juce::Array<Download> installPlan();
+
+    // chmod +x и снятие карантина Gatekeeper (macOS) для скачанного бинарника
+    void prepareExecutable (const juce::File&);
 
     juce::String statusSummary(); // "yt-dlp: есть | ffmpeg: нет | deno: есть"
 }

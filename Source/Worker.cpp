@@ -262,11 +262,12 @@ void Worker::runDownload (const Job& job)
                      "--progress-template",
                      "download:[tg] %(progress.downloaded_bytes)s %(progress.total_bytes,progress.total_bytes_estimate)s" });
 
-    // Утилиты из папки плагина передаём явно; из PATH yt-dlp найдёт сам
-    if (auto ffmpeg = Tools::findInToolsDir ("ffmpeg"); ffmpeg.existsAsFile())
+    // Пути к утилитам передаём всегда: DAW, запущенная из Finder/Dock, не передаёт yt-dlp
+    // PATH из shell (Homebrew), и сам он ffmpeg/deno не найдёт
+    if (auto ffmpeg = Tools::find ("ffmpeg"); ffmpeg.existsAsFile())
         args.addArray ({ "--ffmpeg-location", ffmpeg.getParentDirectory().getFullPathName() });
 
-    if (auto deno = Tools::findInToolsDir ("deno"); deno.existsAsFile())
+    if (auto deno = Tools::find ("deno"); deno.existsAsFile())
         args.addArray ({ "--js-runtimes", "deno:" + deno.getFullPathName() });
 
     args.add ("--");
@@ -275,6 +276,7 @@ void Worker::runDownload (const Job& job)
     setStatus (ru ("Получаю информацию о видео…"), -1.0);
 
     juce::String lastError;
+    bool errorTextOnNextLine = false;
 
     const auto exitCode = runProcess (args, [&] (const juce::String& line)
     {
@@ -297,10 +299,20 @@ void Worker::runDownload (const Job& job)
 
         log (line);
 
+        // yt-dlp иногда печатает "ERROR: \r<текст>" — текст попадает в следующую строку
+        if (errorTextOnNextLine)
+        {
+            lastError = line;
+            errorTextOnNextLine = false;
+        }
+
         if (line.startsWith ("[ExtractAudio]"))
             setStatus (ru ("Конвертирую в ") + ext.toUpperCase() + "…", -1.0);
         else if (line.startsWith ("ERROR:"))
+        {
             lastError = line.fromFirstOccurrenceOf ("ERROR:", false, false).trim();
+            errorTextOnNextLine = lastError.isEmpty();
+        }
     });
 
     if (cancelled())
@@ -453,6 +465,10 @@ bool Worker::extractFromZip (const juce::File& zip, const juce::StringArray& ent
             }
 
             found = written && temp.overwriteTargetFileWithTemporary();
+
+            if (found)
+                Tools::prepareExecutable (target);
+
             break;
         }
 
@@ -473,9 +489,11 @@ bool Worker::extractFromZip (const juce::File& zip, const juce::StringArray& ent
 //==============================================================================
 void Worker::runInstallTools()
 {
-    if (Tools::ytDlpUrl().isEmpty())
+    const auto plan = Tools::installPlan();
+
+    if (plan.isEmpty())
     {
-        log (ru ("Автоустановка пока только для Windows. На macOS: brew install yt-dlp ffmpeg deno"));
+        log (ru ("Автоустановка есть для Windows и macOS. Здесь поставьте yt-dlp, ffmpeg и deno пакетным менеджером."));
         setStatus (ru ("Автоустановка не поддерживается на этой ОС"), 0.0);
         return;
     }
@@ -486,42 +504,31 @@ void Worker::runInstallTools()
 
     bool ok = true;
 
-    // yt-dlp (~25 MB)
-    if (! Tools::find ("yt-dlp").existsAsFile())
-        ok = httpDownload (Tools::ytDlpUrl(), dir.getChildFile (Tools::exeName ("yt-dlp")), "yt-dlp") && ok;
-    else
-        log (ru ("yt-dlp уже есть: ") + Tools::find ("yt-dlp").getFullPathName());
-
-    // deno (~45 MB zip)
-    if (! cancelled())
+    for (auto& item : plan)
     {
-        if (! Tools::find ("deno").existsAsFile())
+        if (cancelled())
+            break;
+
+        if (auto existing = Tools::find (item.tool); existing.existsAsFile())
         {
-            auto zip = dir.getChildFile ("deno-download.zip");
-            ok = httpDownload (Tools::denoZipUrl(), zip, "deno")
-                 && extractFromZip (zip, { Tools::exeName ("deno") }, dir) && ok;
+            log (item.tool + ru (" уже есть: ") + existing.getFullPathName());
+            continue;
+        }
+
+        if (item.isZip)
+        {
+            auto zip = dir.getChildFile (item.tool + "-download.zip");
+            ok = httpDownload (item.url, zip, item.tool) && extractFromZip (zip, item.zipEntries, dir) && ok;
             zip.deleteFile();
         }
         else
         {
-            log (ru ("deno уже есть: ") + Tools::find ("deno").getFullPathName());
-        }
-    }
+            auto dest = dir.getChildFile (Tools::exeName (item.tool));
 
-    // ffmpeg (~200 MB zip, внутри берём только ffmpeg и ffprobe)
-    if (! cancelled())
-    {
-        if (! Tools::find ("ffmpeg").existsAsFile())
-        {
-            auto zip = dir.getChildFile ("ffmpeg-download.zip");
-            ok = httpDownload (Tools::ffmpegZipUrl(), zip, "ffmpeg")
-                 && extractFromZip (zip, { "bin/" + Tools::exeName ("ffmpeg"), "bin/" + Tools::exeName ("ffprobe") }, dir)
-                 && ok;
-            zip.deleteFile();
-        }
-        else
-        {
-            log (ru ("ffmpeg уже есть: ") + Tools::find ("ffmpeg").getFullPathName());
+            if (httpDownload (item.url, dest, item.tool))
+                Tools::prepareExecutable (dest);
+            else
+                ok = false;
         }
     }
 

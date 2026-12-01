@@ -28,7 +28,12 @@ TubeGrabProcessor::~TubeGrabProcessor()
 
 juce::File TubeGrabProcessor::defaultOutputDir()
 {
+   #if JUCE_MAC
+    // ~/Music не требует разрешения на доступ к «Документам» (TCC) у хоста
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("TubeGrab");
+   #else
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("TubeGrab");
+   #endif
 }
 
 //==============================================================================

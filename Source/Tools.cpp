@@ -1,13 +1,21 @@
 #include "Tools.h"
 
+#if JUCE_MAC
+ #include <sys/xattr.h>
+#endif
+
 namespace Tools
 {
 
 juce::File getToolsDir()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-               .getChildFile ("TubeGrab")
-               .getChildFile ("bin");
+    auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+
+   #if JUCE_MAC
+    base = base.getChildFile ("Application Support"); // на macOS это ~/Library
+   #endif
+
+    return base.getChildFile ("TubeGrab").getChildFile ("bin");
 }
 
 juce::String exeName (const juce::String& baseName)
@@ -27,6 +35,10 @@ juce::File findInToolsDir (const juce::String& baseName)
 
 juce::File findInPath (const juce::String& baseName)
 {
+    // Для тестов: проверить установщик, даже если утилиты уже стоят в системе
+    if (juce::SystemStats::getEnvironmentVariable ("TUBEGRAB_IGNORE_SYSTEM_TOOLS", {}).isNotEmpty())
+        return {};
+
    #if JUCE_WINDOWS
     const auto separator = ";";
    #else
@@ -38,7 +50,7 @@ juce::File findInPath (const juce::String& baseName)
     dirs.removeEmptyStrings();
 
    #if JUCE_MAC
-    // Хост, запущенный из Finder, не видит PATH из shell — добавим типичные места Homebrew
+    // DAW, запущенная из Finder/Dock, не видит PATH из shell — добавим типичные места Homebrew
     dirs.addIfNotAlreadyThere ("/opt/homebrew/bin");
     dirs.addIfNotAlreadyThere ("/usr/local/bin");
    #endif
@@ -63,31 +75,50 @@ juce::File find (const juce::String& baseName)
     return f.existsAsFile() ? f : findInPath (baseName);
 }
 
-juce::String ytDlpUrl()
+juce::Array<Download> installPlan()
 {
+    juce::Array<Download> plan;
+
    #if JUCE_WINDOWS
-    return "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
-   #else
-    return {};
+    plan.add ({ "yt-dlp", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", false, {} });
+    plan.add ({ "deno", "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+                true, { "deno.exe" } });
+    plan.add ({ "ffmpeg", "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+                true, { "bin/ffmpeg.exe", "bin/ffprobe.exe" } });
+
+   #elif JUCE_MAC
+    #if defined (__aarch64__) || defined (__arm64__)
+     const juce::String denoArch = "aarch64", ffArch = "arm64";
+    #else
+     const juce::String denoArch = "x86_64", ffArch = "amd64";
+    #endif
+
+    // yt-dlp_macos — universal-бинарник (arm64 + x86_64)
+    plan.add ({ "yt-dlp", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos", false, {} });
+    plan.add ({ "deno", "https://github.com/denoland/deno/releases/latest/download/deno-" + denoArch + "-apple-darwin.zip",
+                true, { "deno" } });
+    // Подписанные сборки ffmpeg для macOS: https://ffmpeg.martin-riedl.de
+    plan.add ({ "ffmpeg", "https://ffmpeg.martin-riedl.de/redirect/latest/macos/" + ffArch + "/release/ffmpeg.zip",
+                true, { "ffmpeg" } });
+    plan.add ({ "ffprobe", "https://ffmpeg.martin-riedl.de/redirect/latest/macos/" + ffArch + "/release/ffprobe.zip",
+                true, { "ffprobe" } });
    #endif
+
+    return plan;
 }
 
-juce::String ffmpegZipUrl()
+void prepareExecutable (const juce::File& f)
 {
-   #if JUCE_WINDOWS
-    return "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
-   #else
-    return {};
+   #if ! JUCE_WINDOWS
+    f.setExecutePermission (true);
    #endif
-}
 
-juce::String denoZipUrl()
-{
-   #if JUCE_WINDOWS
-    return "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip";
-   #else
-    return {};
+   #if JUCE_MAC
+    // Файлы мы пишем сами, обычно карантина нет; но если хост его ставит — снимаем
+    removexattr (f.getFullPathName().toRawUTF8(), "com.apple.quarantine", 0);
    #endif
+
+    juce::ignoreUnused (f);
 }
 
 juce::String statusSummary()
