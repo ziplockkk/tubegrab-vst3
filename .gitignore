@@ -4,3 +4,9 @@ tests/build/
 dist/
 .vs/
 *.user
+
+# Собранные файлы — их выдаёт GitHub Actions, в репозитории им не место
+/TubeGrab.exe
+/TubeGrab.vst3/
+*.component/
+*.app/
