@@ -91,7 +91,9 @@ jobs:
           python3 tests/make_media.py "$TOOLS/ffmpeg" "$RUNNER_TEMP/media"
           python3 tests/slow_server.py "$RUNNER_TEMP/media" &
           SERVER=$!
-          sleep 2
+          # ждём, пока сервер реально начнёт отвечать (на медленных машинах 2 секунд мало)
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:8765/ && break; sleep 1; done
+          curl -sf -o /dev/null http://127.0.0.1:8765/ || { echo "test server did not start"; exit 1; }
           set +e
           ./build-tests/worker_test_artefacts/Release/worker_test dl http://127.0.0.1:8765/
           CODE=$?

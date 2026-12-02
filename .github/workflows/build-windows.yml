@@ -80,7 +80,12 @@ jobs:
           $media  = "$env:RUNNER_TEMP/media"
           & $python tests/make_media.py "$tools/ffmpeg.exe" $media
           $server = Start-Process -FilePath $python -ArgumentList "tests/slow_server.py", $media -PassThru -NoNewWindow
-          Start-Sleep -Seconds 2
+          # ждём, пока сервер реально начнёт отвечать
+          $up = $false
+          for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+            try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/ -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $up) { Write-Host "test server did not start"; exit 1 }
           try {
             $env:PATH = "C:\Windows\system32;C:\Windows"
             ./build-tests/worker_test_artefacts/Release/worker_test.exe dl http://127.0.0.1:8765/
