@@ -1,0 +1,87 @@
+name: Publish release
+
+# Публикует релиз из последних успешных сборок Windows и macOS (без пересборки).
+# Запуск: Actions → Publish release → Run workflow → указать тег, например v0.2.0.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Тег релиза, например v0.2.0"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find latest successful builds
+        run: |
+          WIN=$(gh api "repos/$REPO/actions/workflows/build-windows.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          MAC=$(gh api "repos/$REPO/actions/workflows/build-macos.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          echo "Windows run: $WIN, macOS run: $MAC"
+          test -n "$WIN" -a "$WIN" != "null" && test -n "$MAC" -a "$MAC" != "null"
+          echo "WIN_RUN=$WIN" >> "$GITHUB_ENV"
+          echo "MAC_RUN=$MAC" >> "$GITHUB_ENV"
+          echo "WIN_SHA=$(gh api repos/$REPO/actions/runs/$WIN --jq .head_sha)" >> "$GITHUB_ENV"
+          echo "MAC_SHA=$(gh api repos/$REPO/actions/runs/$MAC --jq .head_sha)" >> "$GITHUB_ENV"
+
+      - name: Download artifacts
+        run: |
+          gh run download "$WIN_RUN" -R "$REPO" -n TubeGrab-windows -D win
+          gh run download "$MAC_RUN" -R "$REPO" -n TubeGrab-macOS -D mac
+          find win mac -maxdepth 2
+
+      - name: Package
+        run: |
+          mkdir -p out
+          cp README.md win/README.md   # актуальная инструкция
+          (cd win && zip -qr "../out/TubeGrab-$TAG-windows.zip" .)
+          # macOS-архив собран ditto на Mac и сохраняет права на запуск — берём как есть
+          cp mac/TubeGrab-macOS.zip "out/TubeGrab-$TAG-macOS.zip"
+          (cd out && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Write release notes
+        run: |
+          cat > notes.md <<EOF
+          Вставь ссылку — получи аудиофайл (WAV / MP3 320 / FLAC) прямо в своей DAW.
+
+          ## Файлы
+
+          | Файл | Что внутри |
+          |---|---|
+          | \`TubeGrab-$TAG-windows.zip\` | плагин \`TubeGrab.vst3\` и отдельное приложение \`TubeGrab.exe\` (Windows 10/11, 64-бит) |
+          | \`TubeGrab-$TAG-macOS.zip\` | плагины \`TubeGrab.vst3\` и \`TubeGrab.component\` (AU), приложение \`TubeGrab.app\` (macOS 11+, Apple Silicon и Intel) |
+          | \`SHA256SUMS.txt\` | контрольные суммы архивов |
+
+          ## Установка
+
+          Пошагово — в [README](https://github.com/$REPO#установка-на-windows): куда копировать плагин, как найти его в DAW и как пройти первый запуск.
+
+          **macOS:** после копирования обязательно сними карантин, иначе система заблокирует плагин:
+          \`\`\`bash
+          xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/TubeGrab.vst3 ~/Library/Audio/Plug-Ins/Components/TubeGrab.component /Applications/TubeGrab.app
+          \`\`\`
+
+          При первом запуске нажми **«Установить утилиты»**: TubeGrab скачает yt-dlp, ffmpeg и deno.
+
+          ---
+          Сборки: Windows — [запуск #$WIN_RUN](https://github.com/$REPO/actions/runs/$WIN_RUN) (\`${WIN_SHA:0:7}\`), macOS — [запуск #$MAC_RUN](https://github.com/$REPO/actions/runs/$MAC_RUN) (\`${MAC_SHA:0:7}\`). Обе прошли pluginval и сквозные тесты.
+          EOF
+          cat notes.md
+
+      - name: Create release
+        run: |
+          gh release create "$TAG" -R "$REPO" --target "$GITHUB_SHA" \
+             --title "TubeGrab $TAG" --notes-file notes.md \
+             out/TubeGrab-$TAG-windows.zip out/TubeGrab-$TAG-macOS.zip out/SHA256SUMS.txt

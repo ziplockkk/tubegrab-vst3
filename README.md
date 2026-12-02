@@ -50,15 +50,14 @@ TubeGrab есть в двух видах, и оба делают одно и т�
 
 ## Скачать
 
-Готовые сборки собирает GitHub автоматически:
+Открой страницу **[Releases](../../releases/latest)** и скачай архив для своей системы:
 
-1. Открой вкладку **[Actions](../../actions)** этого репозитория.
-2. Выбери последний успешный запуск (зелёная галочка) нужного workflow: **Windows build** или **macOS build**.
-3. Внизу страницы, в разделе **Artifacts**, скачай архив:
-   - **TubeGrab-windows** — `TubeGrab.vst3`, `TubeGrab.exe` и этот README;
-   - **TubeGrab-macOS** — внутри ещё один архив `TubeGrab-macOS.zip` с `TubeGrab.vst3`, `TubeGrab.component` и `TubeGrab.app`. Распакуй оба. Двойная упаковка нужна, чтобы macOS не потеряла права на запуск файлов.
+- **`TubeGrab-…-windows.zip`** — `TubeGrab.vst3` и `TubeGrab.exe`;
+- **`TubeGrab-…-macOS.zip`** — `TubeGrab.vst3`, `TubeGrab.component` и `TubeGrab.app`.
 
-Чтобы скачивать из Actions, нужно войти в GitHub и иметь доступ к репозиторию. Архивы хранятся 90 дней.
+Там же лежит `SHA256SUMS.txt` с контрольными суммами: по ним можно проверить, что архив скачался без повреждений.
+
+Самые свежие сборки, которые ещё не попали в релиз, есть во вкладке **[Actions](../../actions)**: последний успешный запуск **Windows build** или **macOS build** → раздел **Artifacts** внизу страницы. Архив для macOS там упакован дважды (так macOS не теряет права на запуск файлов), распакуй оба уровня. Артефакты хранятся 90 дней.
 
 ## Установка на Windows
 
@@ -202,6 +201,8 @@ TubeGrab скачивает программы (yt-dlp, ffmpeg, deno) и зап�
 
 - [`build-windows.yml`](.github/workflows/build-windows.yml) — Windows: VST3 и `.exe`;
 - [`build-macos.yml`](.github/workflows/build-macos.yml) — macOS: универсальные VST3, AU и `.app` с ad-hoc подписью.
+
+Workflow [`release.yml`](.github/workflows/release.yml) запускается вручную (*Actions → Publish release → Run workflow*, указать тег вроде `v0.2.0`). Он берёт последние успешные сборки обеих ОС и публикует их в Releases без пересборки.
 
 Кроме сборки, они проверяют плагин через [pluginval](https://github.com/Tracktion/pluginval) (на macOS ещё и `auval`) и прогоняют сквозной тест на настоящей ОС: установку утилит, загрузку, конвертацию в три формата и отмену. Чтобы пропустить сборку для коммита без изменений кода, добавь в сообщение коммита `[skip ci]`.
 
