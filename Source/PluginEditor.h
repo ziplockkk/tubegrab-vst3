@@ -40,6 +40,8 @@ private:
     juce::File selectedFile() const;
 
     TubeGrabProcessor& processor;
+    juce::Image logo;
+    juce::Rectangle<int> logoBounds;
 
     juce::Label titleLabel, urlLabel, formatLabel, folderLabel, statusLabel, historyLabel, toolsLabel, hintLabel;
     juce::TextEditor urlEditor;

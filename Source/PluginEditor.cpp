@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "Tools.h"
+#include <BinaryData.h>
 
 namespace
 {
@@ -16,6 +17,8 @@ namespace
 TubeGrabEditor::TubeGrabEditor (TubeGrabProcessor& p)
     : AudioProcessorEditor (p), processor (p)
 {
+    logo = juce::ImageCache::getFromMemory (BinaryData::icon_small_64_png, BinaryData::icon_small_64_pngSize);
+
     titleLabel.setText ("TubeGrab", juce::dontSendNotification);
     styleLabel (titleLabel, 20.0f, true);
     addAndMakeVisible (titleLabel);
@@ -160,6 +163,9 @@ TubeGrabEditor::~TubeGrabEditor()
 void TubeGrabEditor::paint (juce::Graphics& g)
 {
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+
+    if (logo.isValid())
+        g.drawImage (logo, logoBounds.toFloat(), juce::RectanglePlacement::centred);
 }
 
 void TubeGrabEditor::resized()
@@ -190,7 +196,9 @@ void TubeGrabEditor::resized()
     logToggleButton.setBounds (tools.removeFromLeft (60));
 
     auto top = row (28);
-    titleLabel.setBounds (top.removeFromLeft (140));
+    logoBounds = top.removeFromLeft (28);
+    top.removeFromLeft (4);
+    titleLabel.setBounds (top.removeFromLeft (120));
     toolsLabel.setBounds (top);
 
     auto urlRow = row (30);

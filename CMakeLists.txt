@@ -36,6 +36,10 @@ juce_add_plugin(TubeGrab
     PLUGIN_CODE               Tbgr
     PRODUCT_NAME              "TubeGrab"
     BUNDLE_ID                 com.davidlab.tubegrab
+    # Значок приложения (.exe/.app) и бандлов на macOS: крупный — для больших размеров,
+    # упрощённый — для 16–64 px. Исходники: Resources/icon.svg, Resources/icon_small.svg
+    ICON_BIG                  "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon_1024.png"
+    ICON_SMALL                "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon_small_64.png"
     FORMATS                   ${TUBEGRAB_FORMATS}
     IS_SYNTH                  TRUE
     NEEDS_MIDI_INPUT          TRUE
@@ -64,8 +68,12 @@ if(MSVC)
     target_compile_options(TubeGrab PRIVATE /utf-8)
 endif()
 
+# Логотип для окна плагина
+juce_add_binary_data(TubeGrabAssets SOURCES Resources/icon_small_64.png)
+
 target_link_libraries(TubeGrab
     PRIVATE
+        TubeGrabAssets
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags
