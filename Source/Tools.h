@@ -20,7 +20,7 @@ namespace Tools
     struct Download
     {
         juce::String tool;           // имя утилиты; пропускаем, если она уже есть
-        juce::String url;
+        juce::StringArray urls;      // пробуем по очереди, пока одна не сработает
         bool isZip = false;
         juce::StringArray zipEntries; // какие файлы достать из архива (по окончанию пути)
     };

@@ -80,10 +80,10 @@ juce::Array<Download> installPlan()
     juce::Array<Download> plan;
 
    #if JUCE_WINDOWS
-    plan.add ({ "yt-dlp", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", false, {} });
-    plan.add ({ "deno", "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+    plan.add ({ "yt-dlp", { "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" }, false, {} });
+    plan.add ({ "deno", { "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" },
                 true, { "deno.exe" } });
-    plan.add ({ "ffmpeg", "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+    plan.add ({ "ffmpeg", { "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" },
                 true, { "bin/ffmpeg.exe", "bin/ffprobe.exe" } });
 
    #elif JUCE_MAC
@@ -94,14 +94,20 @@ juce::Array<Download> installPlan()
     #endif
 
     // yt-dlp_macos — universal-бинарник (arm64 + x86_64)
-    plan.add ({ "yt-dlp", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos", false, {} });
-    plan.add ({ "deno", "https://github.com/denoland/deno/releases/latest/download/deno-" + denoArch + "-apple-darwin.zip",
+    plan.add ({ "yt-dlp", { "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos" }, false, {} });
+    plan.add ({ "deno", { "https://github.com/denoland/deno/releases/latest/download/deno-" + denoArch + "-apple-darwin.zip" },
                 true, { "deno" } });
+
     // Подписанные сборки ffmpeg для macOS: https://ffmpeg.martin-riedl.de
-    plan.add ({ "ffmpeg", "https://ffmpeg.martin-riedl.de/redirect/latest/macos/" + ffArch + "/release/ffmpeg.zip",
-                true, { "ffmpeg" } });
-    plan.add ({ "ffprobe", "https://ffmpeg.martin-riedl.de/redirect/latest/macos/" + ffArch + "/release/ffprobe.zip",
-                true, { "ffprobe" } });
+    // Для Intel release-сборки выпускаются только до января 2027 — дальше берём snapshot
+    auto ffUrls = [&] (const juce::String& file)
+    {
+        const juce::String base = "https://ffmpeg.martin-riedl.de/redirect/latest/macos/" + ffArch;
+        return juce::StringArray { base + "/release/" + file, base + "/snapshot/" + file };
+    };
+
+    plan.add ({ "ffmpeg", ffUrls ("ffmpeg.zip"), true, { "ffmpeg" } });
+    plan.add ({ "ffprobe", ffUrls ("ffprobe.zip"), true, { "ffprobe" } });
    #endif
 
     return plan;

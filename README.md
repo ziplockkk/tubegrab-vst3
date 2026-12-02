@@ -200,7 +200,8 @@ TubeGrab скачивает программы (yt-dlp, ffmpeg, deno) и зап�
 Каждый push запускает два workflow в GitHub Actions:
 
 - [`build-windows.yml`](.github/workflows/build-windows.yml) — Windows: VST3 и `.exe`;
-- [`build-macos.yml`](.github/workflows/build-macos.yml) — macOS: универсальные VST3, AU и `.app` с ad-hoc подписью.
+- [`build-macos.yml`](.github/workflows/build-macos.yml) — macOS: универсальные VST3, AU и `.app` с ad-hoc подписью. Собирается на Intel-маке GitHub, потому что очередь на arm64-машины бывает очень долгой;
+- [`verify-macos-arm64.yml`](.github/workflows/verify-macos-arm64.yml) — после macOS-сборки проверяет готовые файлы на Apple Silicon. Ни сборку, ни релиз эта проверка не блокирует.
 
 Workflow [`release.yml`](.github/workflows/release.yml) запускается вручную (*Actions → Publish release → Run workflow*, указать тег вроде `v0.2.0`). Он берёт последние успешные сборки обеих ОС и публикует их в Releases без пересборки.
 

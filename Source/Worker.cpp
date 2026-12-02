@@ -515,21 +515,35 @@ void Worker::runInstallTools()
             continue;
         }
 
-        if (item.isZip)
-        {
-            auto zip = dir.getChildFile (item.tool + "-download.zip");
-            ok = httpDownload (item.url, zip, item.tool) && extractFromZip (zip, item.zipEntries, dir) && ok;
-            zip.deleteFile();
-        }
-        else
-        {
-            auto dest = dir.getChildFile (Tools::exeName (item.tool));
+        bool installed = false;
 
-            if (httpDownload (item.url, dest, item.tool))
-                Tools::prepareExecutable (dest);
+        for (auto& url : item.urls)
+        {
+            if (cancelled())
+                break;
+
+            if (item.isZip)
+            {
+                auto zip = dir.getChildFile (item.tool + "-download.zip");
+                installed = httpDownload (url, zip, item.tool) && extractFromZip (zip, item.zipEntries, dir);
+                zip.deleteFile();
+            }
             else
-                ok = false;
+            {
+                auto dest = dir.getChildFile (Tools::exeName (item.tool));
+                installed = httpDownload (url, dest, item.tool);
+
+                if (installed)
+                    Tools::prepareExecutable (dest);
+            }
+
+            if (installed)
+                break;
+
+            log (ru ("Не получилось, пробую следующий источник…"));
         }
+
+        ok = installed && ok;
     }
 
     if (cancelled())

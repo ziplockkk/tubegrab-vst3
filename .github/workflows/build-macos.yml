@@ -10,7 +10,11 @@ env:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Сборка идёт на Intel-маке: очередь на arm64-машины GitHub бывает часами.
+    # Результат всё равно универсальный (arm64 + x86_64). На Apple Silicon готовые
+    # файлы проверяет отдельный workflow verify-macos-arm64.yml.
+    # macos-15-intel поддерживается GitHub до августа 2027.
+    runs-on: macos-15-intel
     timeout-minutes: 75
 
     steps:

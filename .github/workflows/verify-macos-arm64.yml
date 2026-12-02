@@ -1,0 +1,99 @@
+name: macOS arm64 check
+
+# Проверяет готовую macOS-сборку на Apple Silicon: pluginval, auval и сквозной тест.
+# Запускается сам после успешного «macOS build» (или вручную). Не блокирует сборку
+# и релизы: если GitHub долго не выделяет arm64-машину, страдает только эта проверка.
+
+on:
+  workflow_run:
+    workflows: ["macOS build"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  JUCE_TAG: 9.0.6
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Pick build run
+        run: |
+          RUN="${{ github.event.workflow_run.id }}"
+          if [ -z "$RUN" ]; then
+            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-macos.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          fi
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          echo "Checking macOS build run $RUN ($SHA) on $(uname -m)"
+          echo "BUILD_RUN=$RUN" >> "$GITHUB_ENV"
+          echo "BUILD_SHA=$SHA" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_SHA }}
+
+      - name: Download and unpack build
+        run: |
+          gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n TubeGrab-macOS -D artifact
+          ditto -x -k artifact/TubeGrab-macOS.zip unpacked
+          ls unpacked/TubeGrab-macOS
+
+      - name: Check binaries
+        run: |
+          D=unpacked/TubeGrab-macOS
+          for b in "$D/TubeGrab.vst3" "$D/TubeGrab.component" "$D/TubeGrab.app"; do
+            codesign --verify --deep --strict "$b"
+          done
+          lipo -info "$D/TubeGrab.vst3/Contents/MacOS/TubeGrab"
+          lipo -info "$D/TubeGrab.app/Contents/MacOS/TubeGrab" | grep -q arm64
+
+      - name: Validate VST3 (pluginval)
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process \
+              --validate unpacked/TubeGrab-macOS/TubeGrab.vst3
+
+      - name: Validate AU (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R unpacked/TubeGrab-macOS/TubeGrab.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -v aumu Tbgr Dvlb
+
+      - name: Build worker tests (native arm64)
+        run: |
+          git clone --depth 1 --branch "$JUCE_TAG" https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+          cmake -S tests -B build-tests -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DJUCE_DIR="$RUNNER_TEMP/JUCE"
+          cmake --build build-tests --parallel
+
+      - name: Test tool installer (arm64 tools)
+        env:
+          TUBEGRAB_IGNORE_SYSTEM_TOOLS: "1"
+        run: ./build-tests/worker_test_artefacts/Release/worker_test install
+
+      - name: Test download / convert / cancel
+        env:
+          TUBEGRAB_IGNORE_SYSTEM_TOOLS: "1"
+        run: |
+          TOOLS="$HOME/Library/Application Support/TubeGrab/bin"
+          python3 tests/make_media.py "$TOOLS/ffmpeg" "$RUNNER_TEMP/media"
+          python3 tests/slow_server.py "$RUNNER_TEMP/media" &
+          SERVER=$!
+          sleep 2
+          set +e
+          ./build-tests/worker_test_artefacts/Release/worker_test dl http://127.0.0.1:8765/
+          CODE=$?
+          kill $SERVER
+          if pgrep -fl "TubeGrab/bin/(yt-dlp|ffmpeg)"; then echo "Leftover processes"; exit 1; fi
+          exit $CODE
