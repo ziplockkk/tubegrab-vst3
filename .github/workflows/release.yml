@@ -9,6 +9,10 @@ on:
       tag:
         description: "Тег релиза, например v0.2.0"
         required: true
+      changes:
+        description: "Что нового (необязательно; пункты через ;)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -21,6 +25,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       TAG: ${{ inputs.tag }}
+      CHANGES: ${{ inputs.changes }}
 
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +83,15 @@ jobs:
           ---
           Сборки: Windows — [запуск #$WIN_RUN](https://github.com/$REPO/actions/runs/$WIN_RUN) (\`${WIN_SHA:0:7}\`), macOS — [запуск #$MAC_RUN](https://github.com/$REPO/actions/runs/$MAC_RUN) (\`${MAC_SHA:0:7}\`). Обе прошли pluginval и сквозные тесты.
           EOF
+          if [ -n "$CHANGES" ]; then
+            {
+              echo "## Что нового"
+              echo
+              echo "$CHANGES" | tr ';' '\n' | sed 's/^ *//; s/ *$//' | grep -v '^$' | sed 's/^/- /'
+              echo
+              cat notes.md
+            } > notes.tmp && mv notes.tmp notes.md
+          fi
           cat notes.md
 
       - name: Create release
