@@ -247,7 +247,13 @@ python3 tests/slow_server.py /tmp/media &
 ./build-tests/worker_test_artefacts/Debug/worker_test dl
 ```
 
-## Лицензии
+## Лицензия
 
-- **TubeGrab** собран на JUCE, который распространяется под AGPLv3 или по коммерческой лицензии JUCE. Если передаёшь кому-то сборку, по условиям AGPLv3 вместе с ней нужно давать доступ к исходному коду.
+Copyright © 2026 ziplockkk
+
+TubeGrab — свободная программа: её можно использовать, изучать, изменять и распространять на условиях **GNU Affero General Public License версии 3** ([LICENSE.md](LICENSE.md)). Главное условие: если ты распространяешь TubeGrab или изменённую версию (в том числе собранные файлы), исходный код нужно открыть под той же лицензией. Программа поставляется «как есть», без каких-либо гарантий.
+
+Сторонние компоненты:
+
+- **JUCE** — фреймворк, на котором собран TubeGrab; используется на условиях AGPLv3 (у JUCE есть и коммерческая лицензия).
 - **Утилиты** не входят в TubeGrab и скачиваются отдельно с официальных страниц: [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Unlicense, [deno](https://github.com/denoland/deno) — MIT, ffmpeg — GPL (Windows: [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds), macOS: [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de)).
